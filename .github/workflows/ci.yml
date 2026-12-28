@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v5
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --locked --release
+      - name: Install, preview, sweep from the right-click menu, undo, uninstall
+        timeout-minutes: 5
+        shell: powershell
+        run: tests/e2e.ps1
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: swift test
+      - name: Build the app
+        run: scripts/bundle.sh
+      - name: Let Sweep control Finder
+        # Nobody is here to click Allow on the prompt macOS would show.
+        run: |
+          sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "
+            INSERT OR REPLACE INTO access
+              (service, client, client_type, auth_value, auth_reason, auth_version,
+               indirect_object_identifier_type, indirect_object_identifier, flags)
+            VALUES
+              ('kTCCServiceAppleEvents', 'io.github.ngel8844.sweep', 0, 2, 3, 1,
+               0, 'com.apple.finder', 0);"
+      - name: Sweep, undo in Finder, install, sweep from the Services menu
+        timeout-minutes: 6
+        run: scripts/e2e.sh
