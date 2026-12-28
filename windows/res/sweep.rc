@@ -1,0 +1,30 @@
+#define QUOTE_(x) #x
+#define QUOTE(x) QUOTE_(x)
+#define VERSION_TEXT QUOTE(VER_MAJOR) "." QUOTE(VER_MINOR) "." QUOTE(VER_PATCH)
+
+1 ICON "sweep.ico"
+1 24 "sweep.manifest"
+
+1 VERSIONINFO
+FILEVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+PRODUCTVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "Sweep"
+            VALUE "FileDescription", "Sweep"
+            VALUE "OriginalFilename", "sweep.exe"
+            VALUE "FileVersion", VERSION_TEXT
+            VALUE "ProductVersion", VERSION_TEXT
+            VALUE "LegalCopyright", "MIT License"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

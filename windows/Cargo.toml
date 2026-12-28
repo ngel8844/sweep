@@ -6,6 +6,10 @@ description = "Empty a folder into the Recycle Bin from the right-click menu"
 license = "MIT"
 publish = false
 
+[[bin]]
+name = "sweep"
+test = false
+
 [dependencies]
 windows-core = "0.58"
 
@@ -24,6 +28,9 @@ features = [
 
 [dev-dependencies]
 tempfile = "3"
+
+[build-dependencies]
+embed-resource = "3"
 
 [profile.release]
 opt-level = "z"
