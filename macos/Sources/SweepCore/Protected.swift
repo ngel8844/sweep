@@ -1,0 +1,53 @@
+import Foundation
+
+/// The folders Sweep refuses to empty.
+public struct Protected {
+    private let landmarks: [URL]
+    private let sealed: [URL]
+
+    /// `landmarks` must survive, so they and everything above them are off
+    /// limits. `sealed` folders are off limits all the way down.
+    public init(landmarks: [URL] = [], sealed: [URL] = []) {
+        self.landmarks = landmarks.map(\.canonical)
+        self.sealed = sealed.map(\.canonical)
+    }
+
+    public static let system: Protected = {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let roots = ["/Applications", "/Library", "/System", "/Users", "/bin", "/etc", "/sbin", "/usr", "/var"]
+        return Protected(
+            landmarks: roots.map { URL(fileURLWithPath: $0) } + [home, home.appendingPathComponent("Library")],
+            sealed: [URL(fileURLWithPath: "/System")]
+        )
+    }()
+
+    public func covers(_ folder: URL) -> Bool {
+        let folder = folder.canonical
+        return folder.isVolume
+            || landmarks.contains { $0.isWithin(folder) }
+            || sealed.contains { folder.isWithin($0) }
+    }
+}
+
+extension URL {
+    var canonical: URL {
+        standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    /// True for the folder itself as well as anything beneath it.
+    func isWithin(_ folder: URL) -> Bool {
+        pathComponents.starts(with: folder.pathComponents)
+    }
+
+    var isFolder: Bool {
+        (try? resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+    }
+
+    var isSymbolicLink: Bool {
+        (try? resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
+    }
+
+    var isVolume: Bool {
+        (try? resourceValues(forKeys: [.isVolumeKey]))?.isVolume ?? false
+    }
+}
