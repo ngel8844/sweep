@@ -68,6 +68,15 @@ fn folder_settings_stay_behind() {
 }
 
 #[test]
+fn placeholders_that_keep_a_folder_in_git_stay() {
+    let folder = folder_with(&[".gitkeep", ".keep", "build.log"]);
+
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+
+    assert_eq!(names(&items), ["build.log"]);
+}
+
+#[test]
 fn with_a_cutoff_only_older_items_are_listed() {
     let folder = folder_with(&["old.zip", "new.zip"]);
     let now = SystemTime::now();

@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsStr,
     fs::{self, DirEntry},
     io,
     path::{self, Path, PathBuf},
@@ -7,8 +8,9 @@ use std::{
 
 use crate::{protected::Protected, Error, Result};
 
-/// Holds a folder's icon and display name, so it stays with the folder.
-const FOLDER_SETTINGS: &str = "desktop.ini";
+/// Files that belong to the folder rather than to its contents: Explorer's
+/// settings for it, and the placeholders that keep an empty folder in git.
+const STAYS: [&str; 3] = ["desktop.ini", ".gitkeep", ".keep"];
 
 /// Lists what a sweep of `selection` would move: everything directly inside
 /// each selected folder, or with `before`, only what was last modified before
@@ -25,13 +27,16 @@ pub fn contents(
         }
         for entry in fs::read_dir(&folder.given)? {
             let entry = entry?;
-            let name = entry.file_name();
-            if !name.eq_ignore_ascii_case(FOLDER_SETTINGS) && predates(&entry, before)? {
+            if !stays(&entry.file_name()) && predates(&entry, before)? {
                 items.push(entry.path());
             }
         }
     }
     Ok(items)
+}
+
+fn stays(name: &OsStr) -> bool {
+    STAYS.iter().any(|kept| name.eq_ignore_ascii_case(kept))
 }
 
 fn predates(entry: &DirEntry, moment: Option<SystemTime>) -> io::Result<bool> {

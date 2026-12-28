@@ -34,6 +34,15 @@ final class SweeperTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), [".DS_Store", ".localized"])
     }
 
+    func testPlaceholdersThatKeepAFolderInGitStay() throws {
+        let folder = try makeFolder("tmp", holding: [".gitkeep", ".keep", "build.log"])
+
+        let outcome = try sweeper().sweep([folder])
+
+        XCTAssertEqual(outcome.moved, 1)
+        XCTAssertEqual(try names(in: folder), [".gitkeep", ".keep"])
+    }
+
     func testWithAnAgeOnlyOlderItemsAreTaken() throws {
         let folder = try makeFolder("downloads", holding: ["old.zip", "ancient/a.txt", "new.zip"])
         let lastMonth = Date().addingTimeInterval(-30 * 24 * 3600)

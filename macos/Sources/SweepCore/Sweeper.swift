@@ -26,8 +26,9 @@ public struct Sweeper {
         }
     }
 
-    /// Finder's own bookkeeping for the folder, which isn't part of its contents.
-    private static let stays: Set<String> = [".DS_Store", ".localized", "Icon\r"]
+    /// Files that belong to the folder rather than to its contents: Finder's
+    /// settings for it, and the placeholders that keep an empty folder in git.
+    private static let stays: Set<String> = [".DS_Store", ".localized", "Icon\r", ".gitkeep", ".keep"]
 
     private let protected: Protected
     private let trashes: [Trash]
