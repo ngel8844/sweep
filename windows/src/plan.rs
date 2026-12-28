@@ -1,6 +1,8 @@
 use std::{
-    fs,
+    fs::{self, DirEntry},
+    io,
     path::{self, Path, PathBuf},
+    time::SystemTime,
 };
 
 use crate::{protected::Protected, Error, Result};
@@ -9,8 +11,13 @@ use crate::{protected::Protected, Error, Result};
 const FOLDER_SETTINGS: &str = "desktop.ini";
 
 /// Lists what a sweep of `selection` would move: everything directly inside
-/// each selected folder. Nothing is touched if any folder is protected.
-pub fn contents(selection: &[PathBuf], protected: &Protected) -> Result<Vec<PathBuf>> {
+/// each selected folder, or with `before`, only what was last modified before
+/// that moment. Nothing is listed if any folder is protected.
+pub fn contents(
+    selection: &[PathBuf],
+    protected: &Protected,
+    before: Option<SystemTime>,
+) -> Result<Vec<PathBuf>> {
     let mut items = Vec::new();
     for folder in outermost(selection) {
         if protected.covers(&folder.real) {
@@ -18,12 +25,20 @@ pub fn contents(selection: &[PathBuf], protected: &Protected) -> Result<Vec<Path
         }
         for entry in fs::read_dir(&folder.given)? {
             let entry = entry?;
-            if !entry.file_name().eq_ignore_ascii_case(FOLDER_SETTINGS) {
+            let name = entry.file_name();
+            if !name.eq_ignore_ascii_case(FOLDER_SETTINGS) && predates(&entry, before)? {
                 items.push(entry.path());
             }
         }
     }
     Ok(items)
+}
+
+fn predates(entry: &DirEntry, moment: Option<SystemTime>) -> io::Result<bool> {
+    match moment {
+        Some(moment) => Ok(entry.metadata()?.modified()? < moment),
+        None => Ok(true),
+    }
 }
 
 struct Folder {

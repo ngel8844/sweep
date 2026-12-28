@@ -1,8 +1,9 @@
-use std::{fmt, io, path::PathBuf};
+use std::{ffi::OsString, fmt, io, path::PathBuf};
 
 #[derive(Debug)]
 pub enum Error {
     Protected(PathBuf),
+    Age(OsString),
     Io(io::Error),
     Shell(windows::core::Error),
 }
@@ -20,6 +21,11 @@ impl fmt::Display for Error {
                     name.to_string_lossy()
                 )
             }
+            Self::Age(text) => write!(
+                f,
+                "“{}” isn’t an age Sweep understands. Use a number and a unit, like 12h, 30d or 2w.",
+                text.to_string_lossy()
+            ),
             Self::Io(error) => error.fmt(f),
             Self::Shell(error) => f.write_str(&error.message()),
         }

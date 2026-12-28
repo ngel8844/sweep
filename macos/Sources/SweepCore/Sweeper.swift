@@ -11,6 +11,7 @@ public struct Sweeper {
     public enum Failure: LocalizedError, Equatable {
         case protected(URL)
         case noTrash
+        case badAge(String)
 
         public var errorDescription: String? {
             switch self {
@@ -19,6 +20,8 @@ public struct Sweeper {
                 return "“\(name)” is a system folder. Sweep leaves those alone."
             case .noTrash:
                 return "The Trash isn’t available right now."
+            case .badAge(let text):
+                return "“\(text)” isn’t an age Sweep understands. Use a number and a unit, like 12h, 30d or 2w."
             }
         }
     }
@@ -36,8 +39,8 @@ public struct Sweeper {
         self.trashes = trashes
     }
 
-    public func sweep(_ selection: [URL]) throws -> Outcome {
-        let items = try contents(of: selection)
+    public func sweep(_ selection: [URL], olderThan age: TimeInterval? = nil) throws -> Outcome {
+        let items = try contents(of: selection, olderThan: age)
         guard !items.isEmpty else {
             return Outcome(moved: 0, left: [], undoable: true)
         }
@@ -46,16 +49,19 @@ public struct Sweeper {
         return Outcome(moved: items.count - left.count, left: left, undoable: trash.undoable)
     }
 
-    /// Everything directly inside the selected folders. Nothing is listed if
-    /// any of them is protected.
-    public func contents(of selection: [URL]) throws -> [URL] {
-        try outermost(selection).flatMap { folder -> [URL] in
+    /// Everything directly inside the selected folders, or with an age, only
+    /// what was last modified at least that long ago. Nothing is listed if
+    /// any of the folders is protected.
+    public func contents(of selection: [URL], olderThan age: TimeInterval? = nil) throws -> [URL] {
+        let cutoff = age.map { Date().addingTimeInterval(-$0) }
+        return try outermost(selection).flatMap { folder -> [URL] in
             guard !protected.covers(folder) else {
                 throw Failure.protected(folder)
             }
             return try files
-                .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
                 .filter { !Self.stays.contains($0.lastPathComponent) }
+                .filter { item in cutoff.map { item.lastModified < $0 } ?? true }
         }
     }
 
@@ -97,6 +103,13 @@ extension Sweeper.Outcome {
             return "\(counted(left.count)) couldn’t be moved to the Trash."
         }
         return moved == 0 ? "Nothing to move." : "Moved \(counted(moved)) to the Trash."
+    }
+}
+
+extension Sweeper {
+    /// What a dry run reports in place of moving `items`.
+    public static func preview(of items: [URL]) -> String {
+        items.isEmpty ? "Nothing to move." : "Would move \(counted(items.count)) to the Trash."
     }
 }
 

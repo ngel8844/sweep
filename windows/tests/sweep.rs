@@ -1,11 +1,11 @@
 //! These tests really move files to the Recycle Bin.
 
 use std::{
-    fs,
+    fs::{self, File},
     path::Path,
     process::{Child, Command},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use sweep::{plan, protected::Protected, recycle, shell, verb};
@@ -65,7 +65,7 @@ fn contents_go_to_the_recycle_bin_and_the_folder_stays() {
     let folder = folder_with_three_items();
     let before = items_in_recycle_bin();
 
-    let items = plan::contents(&[folder.path().into()], &Protected::system()).unwrap();
+    let items = plan::contents(&[folder.path().into()], &Protected::system(), None).unwrap();
     recycle::recycle(&items).unwrap();
 
     assert!(is_empty(folder.path()));
@@ -92,6 +92,28 @@ fn the_exe_sweeps_folders_named_on_the_command_line() {
 
     assert!(is_empty(first.path()));
     assert!(is_empty(second.path()));
+}
+
+#[test]
+fn older_than_leaves_recent_items_alone() {
+    let folder = folder_with_three_items();
+    let old = folder.path().join("a.txt");
+    let last_month = SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60);
+    let file = File::options().write(true).open(&old).unwrap();
+    file.set_modified(last_month).unwrap();
+    drop(file);
+
+    finish(
+        Command::new(EXE)
+            .args(["--older-than", "7d"])
+            .arg(folder.path())
+            .spawn()
+            .unwrap(),
+    );
+
+    assert!(!old.exists());
+    assert!(folder.path().join("b.txt").exists());
+    assert!(folder.path().join("nested").exists());
 }
 
 #[test]

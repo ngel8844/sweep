@@ -47,6 +47,11 @@ extension URL {
         (try? resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
     }
 
+    /// An item whose date can't be read counts as brand new, so it is never swept as old.
+    var lastModified: Date {
+        (try? resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantFuture
+    }
+
     var isVolume: Bool {
         (try? resourceValues(forKeys: [.isVolumeKey]))?.isVolume ?? false
     }

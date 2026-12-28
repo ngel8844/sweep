@@ -1,5 +1,7 @@
 use std::mem::size_of;
 
+use std::path::PathBuf;
+
 use sweep::{setup, Result};
 use windows::{
     core::{w, HSTRING, PCWSTR},
@@ -44,6 +46,28 @@ pub fn setup() -> Result<()> {
         }
         _ => {}
     }
+    Ok(())
+}
+
+/// What `--dry-run` shows instead of sweeping.
+pub fn preview(items: &[PathBuf]) -> Result<()> {
+    const SHOWN: usize = 12;
+
+    let headline = match items.len() {
+        0 => "Nothing to move".to_owned(),
+        1 => "Sweep would move 1 item".to_owned(),
+        count => format!("Sweep would move {count} items"),
+    };
+    let mut names: Vec<String> = items
+        .iter()
+        .take(SHOWN)
+        .filter_map(|item| item.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    if items.len() > SHOWN {
+        names.push(format!("and {} more", items.len() - SHOWN));
+    }
+    ask(&headline, &names.join("\n"), &[])?;
     Ok(())
 }
 

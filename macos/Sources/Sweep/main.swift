@@ -1,9 +1,9 @@
 import Foundation
 
-let folders = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
+let arguments = Array(CommandLine.arguments.dropFirst())
 
-if folders.isEmpty {
+if arguments.isEmpty {
     App.shared.run()
 } else {
-    exit(Terminal.sweep(folders))
+    exit(Terminal.run(arguments))
 }

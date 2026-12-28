@@ -12,4 +12,4 @@ mod mode;
 mod registry;
 
 pub use error::{Error, Result};
-pub use mode::Mode;
+pub use mode::{Mode, Request};

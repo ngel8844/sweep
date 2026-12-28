@@ -1,10 +1,13 @@
 use std::{
-    fs,
+    fs::{self, File},
     path::{Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 
 use sweep::{plan, protected::Protected, Error};
 use tempfile::TempDir;
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn nothing_protected() -> Protected {
     Protected::new(vec![], vec![])
@@ -31,12 +34,17 @@ fn real(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap()
 }
 
+fn backdate(path: &Path, moment: SystemTime) {
+    let file = File::options().write(true).open(path).unwrap();
+    file.set_modified(moment).unwrap();
+}
+
 #[test]
 fn lists_everything_directly_inside() {
     let folder = folder_with(&["a.txt", "b.txt"]);
     fs::create_dir_all(folder.path().join("nested/deep")).unwrap();
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected()).unwrap();
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
 
     assert_eq!(names(&items), ["a.txt", "b.txt", "nested"]);
 }
@@ -45,7 +53,7 @@ fn lists_everything_directly_inside() {
 fn an_empty_folder_has_nothing_to_move() {
     let folder = folder_with(&[]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected()).unwrap();
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
 
     assert!(items.is_empty());
 }
@@ -54,9 +62,21 @@ fn an_empty_folder_has_nothing_to_move() {
 fn folder_settings_stay_behind() {
     let folder = folder_with(&["Desktop.ini", "photo.jpg"]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected()).unwrap();
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
 
     assert_eq!(names(&items), ["photo.jpg"]);
+}
+
+#[test]
+fn with_a_cutoff_only_older_items_are_listed() {
+    let folder = folder_with(&["old.zip", "new.zip"]);
+    let now = SystemTime::now();
+    backdate(&folder.path().join("old.zip"), now - 30 * DAY);
+
+    let last_week = Some(now - 7 * DAY);
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), last_week).unwrap();
+
+    assert_eq!(names(&items), ["old.zip"]);
 }
 
 #[test]
@@ -67,7 +87,7 @@ fn a_folder_inside_another_selected_folder_is_not_listed_twice() {
     fs::write(inner.join("b.txt"), "x").unwrap();
 
     let selection = [inner, outer.path().into(), outer.path().into()];
-    let items = plan::contents(&selection, &nothing_protected()).unwrap();
+    let items = plan::contents(&selection, &nothing_protected(), None).unwrap();
 
     assert_eq!(names(&items), ["a.txt", "inner"]);
 }
@@ -77,7 +97,7 @@ fn files_and_missing_paths_in_the_selection_are_ignored() {
     let folder = folder_with(&["a.txt"]);
     let selection = [folder.path().join("a.txt"), folder.path().join("gone")];
 
-    let items = plan::contents(&selection, &nothing_protected()).unwrap();
+    let items = plan::contents(&selection, &nothing_protected(), None).unwrap();
 
     assert!(items.is_empty());
 }
@@ -89,7 +109,7 @@ fn a_protected_folder_stops_the_whole_sweep() {
     let protected = Protected::new(vec![real(precious.path())], vec![]);
 
     let selection = [safe.path().into(), precious.path().into()];
-    let outcome = plan::contents(&selection, &protected);
+    let outcome = plan::contents(&selection, &protected, None);
 
     assert!(matches!(outcome, Err(Error::Protected(_))));
 }

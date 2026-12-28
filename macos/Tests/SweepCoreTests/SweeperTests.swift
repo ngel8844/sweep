@@ -34,6 +34,29 @@ final class SweeperTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), [".DS_Store", ".localized"])
     }
 
+    func testWithAnAgeOnlyOlderItemsAreTaken() throws {
+        let folder = try makeFolder("downloads", holding: ["old.zip", "ancient/a.txt", "new.zip"])
+        let lastMonth = Date().addingTimeInterval(-30 * 24 * 3600)
+        for name in ["old.zip", "ancient"] {
+            try files.setAttributes([.modificationDate: lastMonth], ofItemAtPath: folder.appendingPathComponent(name).path)
+        }
+
+        let outcome = try sweeper().sweep([folder], olderThan: 7 * 24 * 3600)
+
+        XCTAssertEqual(outcome.moved, 2)
+        XCTAssertEqual(try names(in: folder), ["new.zip"])
+    }
+
+    func testAPreviewCountsWithoutMoving() throws {
+        let folder = try makeFolder("inbox", holding: ["a.txt", "b.txt"])
+
+        let items = try sweeper().contents(of: [folder])
+
+        XCTAssertEqual(Sweeper.preview(of: items), "Would move 2 items to the Trash.")
+        XCTAssertEqual(Sweeper.preview(of: []), "Nothing to move.")
+        XCTAssertEqual(try names(in: folder), ["a.txt", "b.txt"])
+    }
+
     func testAnEmptyFolderIsNothingToMove() throws {
         let folder = try makeFolder("inbox", holding: [])
 
