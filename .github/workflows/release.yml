@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the release
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes
+
+  windows:
+    needs: draft
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            name: Sweep-x64.exe
+          - target: aarch64-pc-windows-msvc
+            name: Sweep-arm64.exe
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo build --locked --release --target ${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/sweep.exe ${{ matrix.name }}
+      - name: Upload
+        run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.name }}
+
+  macos:
+    needs: draft
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: scripts/bundle.sh
+      - name: Upload
+        run: gh release upload "$GITHUB_REF_NAME" dist/Sweep.dmg
+
+  publish:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the release
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
