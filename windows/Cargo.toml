@@ -1,6 +1,6 @@
 [package]
 name = "sweep"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Empty a folder into the Recycle Bin from the right-click menu"
 license = "MIT"
