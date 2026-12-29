@@ -3,6 +3,7 @@ import XCTest
 
 final class SweeperTests: XCTestCase {
     private let files = FileManager.default
+    private let day: TimeInterval = 24 * 3600
     private var root: URL!
 
     override func setUpWithError() throws {
@@ -45,25 +46,70 @@ final class SweeperTests: XCTestCase {
 
     func testWithAnAgeOnlyOlderItemsAreTaken() throws {
         let folder = try makeFolder("downloads", holding: ["old.zip", "ancient/a.txt", "new.zip"])
-        let lastMonth = Date().addingTimeInterval(-30 * 24 * 3600)
-        for name in ["old.zip", "ancient"] {
-            try files.setAttributes([.modificationDate: lastMonth], ofItemAtPath: folder.appendingPathComponent(name).path)
-        }
+        try backdate(["old.zip", "ancient"], in: folder, by: 30 * day)
 
-        let outcome = try sweeper().sweep([folder], olderThan: 7 * 24 * 3600)
+        let outcome = try sweeper().sweep([folder], filter: Sweeper.Filter(olderThan: 7 * day))
 
         XCTAssertEqual(outcome.moved, 2)
         XCTAssertEqual(try names(in: folder), ["new.zip"])
     }
 
-    func testAPreviewCountsWithoutMoving() throws {
-        let folder = try makeFolder("inbox", holding: ["a.txt", "b.txt"])
+    func testTheNewestItemsCanBeLeftBehind() throws {
+        let folder = try makeFolder("backups", holding: ["mon.bak", "tue.bak", "wed.bak", "thu.bak"])
+        try backdate(["wed.bak"], in: folder, by: 1 * day)
+        try backdate(["tue.bak"], in: folder, by: 2 * day)
+        try backdate(["mon.bak"], in: folder, by: 3 * day)
+
+        let outcome = try sweeper().sweep([folder], filter: Sweeper.Filter(keepNewest: 2))
+
+        XCTAssertEqual(outcome.moved, 2)
+        XCTAssertEqual(try names(in: folder), ["thu.bak", "wed.bak"])
+    }
+
+    func testKeepingTheNewestAndAnAgeWorkTogether() throws {
+        let folder = try makeFolder("backups", holding: ["ancient.bak", "old.bak", "new.bak"])
+        try backdate(["old.bak"], in: folder, by: 30 * day)
+        try backdate(["ancient.bak"], in: folder, by: 60 * day)
+
+        let outcome = try sweeper().sweep([folder], filter: Sweeper.Filter(olderThan: 7 * day, keepNewest: 2))
+
+        XCTAssertEqual(outcome.moved, 1)
+        XCTAssertEqual(try names(in: folder), ["new.bak", "old.bak"])
+    }
+
+    func testAKeepListHoldsOnToWhatItNames() throws {
+        let folder = try makeFolder("downloads", holding: ["notes.txt", "scan.PDF", "setup.dmg", "taxes/2026.csv"])
+        let list = "# always here\nnotes.txt\n\n  *.pdf  \ntaxes/\n"
+        try Data(list.utf8).write(to: folder.appendingPathComponent(".sweepkeep"))
+
+        let outcome = try sweeper().sweep([folder])
+
+        XCTAssertEqual(outcome.moved, 1)
+        XCTAssertEqual(try names(in: folder), [".sweepkeep", "notes.txt", "scan.PDF", "taxes"])
+    }
+
+    func testKeptItemsDoNotCountAsTheNewest() throws {
+        let folder = try makeFolder("logs", holding: ["pinned.txt", "old.log", "new.log"])
+        try backdate(["old.log"], in: folder, by: 1 * day)
+        try Data("pinned.txt".utf8).write(to: folder.appendingPathComponent(".sweepkeep"))
+
+        let outcome = try sweeper().sweep([folder], filter: Sweeper.Filter(keepNewest: 1))
+
+        XCTAssertEqual(outcome.moved, 1)
+        XCTAssertEqual(try names(in: folder), [".sweepkeep", "new.log", "pinned.txt"])
+    }
+
+    func testAPreviewCountsAndMeasuresWithoutMoving() throws {
+        let folder = try makeFolder("inbox", holding: ["a.txt", "nested/b.txt"])
+        for name in ["a.txt", "nested/b.txt"] {
+            try Data(count: 1500).write(to: folder.appendingPathComponent(name))
+        }
 
         let items = try sweeper().contents(of: [folder])
 
-        XCTAssertEqual(Sweeper.preview(of: items), "Would move 2 items to the Trash.")
-        XCTAssertEqual(Sweeper.preview(of: []), "Nothing to move.")
-        XCTAssertEqual(try names(in: folder), ["a.txt", "b.txt"])
+        XCTAssertEqual(Sweeper.preview(of: items), "Would move 2 items (3 KB) to the Trash.")
+        XCTAssertEqual(Sweeper.preview(of: [URL]()), "Nothing to move.")
+        XCTAssertEqual(try names(in: folder), ["a.txt", "nested"])
     }
 
     func testAnEmptyFolderIsNothingToMove() throws {
@@ -173,6 +219,13 @@ final class SweeperTests: XCTestCase {
             try Data().write(to: file)
         }
         return folder
+    }
+
+    private func backdate(_ names: [String], in folder: URL, by age: TimeInterval) throws {
+        for name in names {
+            let path = folder.appendingPathComponent(name).path
+            try files.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: path)
+        }
     }
 
     private func names(in folder: URL) throws -> [String] {

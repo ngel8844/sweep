@@ -7,17 +7,33 @@ final class RequestTests: XCTestCase {
     func testPlainArgumentsAreFolders() throws {
         let request = try Request(arguments: ["/a", "/b"])
 
-        XCTAssertEqual(request.folders.map(\.path), ["/a", "/b"])
-        XCTAssertNil(request.olderThan)
+        XCTAssertEqual(request.paths.map(\.path), ["/a", "/b"])
+        XCTAssertEqual(request.filter, Sweeper.Filter())
+        XCTAssertFalse(request.duplicates)
         XCTAssertFalse(request.dryRun)
     }
 
     func testOptionsCanSitAnywhereAmongTheFolders() throws {
-        let request = try Request(arguments: ["/a", "--older-than", "30d", "--dry-run", "/b"])
+        let request = try Request(arguments: ["/a", "--older-than", "30d", "--dry-run", "--keep-newest", "5", "/b"])
 
-        XCTAssertEqual(request.folders.map(\.path), ["/a", "/b"])
-        XCTAssertEqual(request.olderThan, 30 * 24 * hour)
+        XCTAssertEqual(request.paths.map(\.path), ["/a", "/b"])
+        XCTAssertEqual(request.filter, Sweeper.Filter(olderThan: 30 * 24 * hour, keepNewest: 5))
         XCTAssertTrue(request.dryRun)
+    }
+
+    func testDuplicatesTakeFilesAsWellAsFolders() throws {
+        let request = try Request(arguments: ["--duplicates", "/a", "/b.txt"])
+
+        XCTAssertTrue(request.duplicates)
+        XCTAssertEqual(request.paths.map(\.path), ["/a", "/b.txt"])
+    }
+
+    func testDuplicatesTakeNoOtherFilter() {
+        for filter in [["--older-than", "7d"], ["--keep-newest", "2"]] {
+            XCTAssertThrowsError(try Request(arguments: ["--duplicates"] + filter + ["/a"])) { error in
+                XCTAssertEqual(error as? Sweeper.Failure, .mixedOptions)
+            }
+        }
     }
 
     func testAgesComeInHoursDaysAndWeeks() {
@@ -34,5 +50,14 @@ final class RequestTests: XCTestCase {
             }
         }
         XCTAssertThrowsError(try Request(arguments: ["--older-than"]))
+    }
+
+    func testABadCountIsAnErrorNotAFolder() {
+        for count in ["", "few", "-1", "2.5"] {
+            XCTAssertThrowsError(try Request(arguments: ["/a", "--keep-newest", count]), count) { error in
+                XCTAssertEqual(error as? Sweeper.Failure, .badCount(count))
+            }
+        }
+        XCTAssertThrowsError(try Request(arguments: ["--keep-newest"]))
     }
 }

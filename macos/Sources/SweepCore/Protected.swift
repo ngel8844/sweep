@@ -1,6 +1,6 @@
 import Foundation
 
-/// The folders Sweep refuses to empty.
+/// The places Sweep refuses to touch.
 public struct Protected {
     private let landmarks: [URL]
     private let sealed: [URL]
@@ -54,5 +54,19 @@ extension URL {
 
     var isVolume: Bool {
         (try? resourceValues(forKeys: [.isVolumeKey]))?.isVolume ?? false
+    }
+
+    /// The bytes in a file, or in everything inside a folder. A link counts
+    /// as itself, not as what it points to.
+    var size: Int {
+        guard isFolder else {
+            return fileSize
+        }
+        let inside = FileManager.default.enumerator(at: self, includingPropertiesForKeys: [.fileSizeKey])
+        return inside?.reduce(0) { $0 + (($1 as? URL)?.fileSize ?? 0) } ?? 0
+    }
+
+    private var fileSize: Int {
+        (try? resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
     }
 }

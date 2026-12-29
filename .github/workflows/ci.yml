@@ -61,6 +61,6 @@ jobs:
             VALUES
               ('kTCCServiceAppleEvents', 'io.github.ngel8844.sweep', 0, 2, 3, 1,
                0, 'com.apple.finder', 0);"
-      - name: Sweep, undo in Finder, install, sweep from the Services menu
+      - name: Sweep, undo in Finder, install, run both services
         timeout-minutes: 6
         run: scripts/e2e.sh

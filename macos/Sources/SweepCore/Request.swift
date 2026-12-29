@@ -2,9 +2,10 @@ import Foundation
 
 /// A sweep asked for on the command line.
 public struct Request: Equatable {
-    public var folders: [URL] = []
-    /// Only take items last modified at least this long ago.
-    public var olderThan: TimeInterval?
+    public var paths: [URL] = []
+    /// Take the extra copies of identical files instead of everything.
+    public var duplicates = false
+    public var filter = Sweeper.Filter()
     /// Show what would be moved without moving it.
     public var dryRun = false
 
@@ -14,15 +15,26 @@ public struct Request: Equatable {
             switch argument {
             case "--dry-run":
                 dryRun = true
+            case "--duplicates":
+                duplicates = true
             case "--older-than":
                 let text = arguments.popFirst() ?? ""
                 guard let age = Self.age(text) else {
                     throw Sweeper.Failure.badAge(text)
                 }
-                olderThan = age
+                filter.olderThan = age
+            case "--keep-newest":
+                let text = arguments.popFirst() ?? ""
+                guard let count = Int(text), count >= 0 else {
+                    throw Sweeper.Failure.badCount(text)
+                }
+                filter.keepNewest = count
             default:
-                folders.append(URL(fileURLWithPath: argument))
+                paths.append(URL(fileURLWithPath: argument))
             }
+        }
+        if duplicates, filter != Sweeper.Filter() {
+            throw Sweeper.Failure.mixedOptions
         }
     }
 
