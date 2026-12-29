@@ -25,7 +25,7 @@ final class App: NSObject, NSApplicationDelegate {
         let openedByHand = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? false
         if openedByHand {
             tell("Sweep is ready", """
-                Right-click a folder in Finder and choose Services ▸ Move Contents to Trash.
+                Right-click a folder in Finder and choose Move Contents to Trash. On a long menu it sits under Services.
 
                 Press ⌘Z in Finder to put everything back.
                 """)

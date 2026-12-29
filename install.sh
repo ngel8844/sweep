@@ -24,4 +24,4 @@ rm -rf /Applications/Sweep.app
 ditto "$work/volume/Sweep.app" /Applications/Sweep.app
 
 open /Applications/Sweep.app
-echo "Sweep is installed. Right-click a folder in Finder and choose Services > Move Contents to Trash."
+echo "Sweep is installed. Right-click a folder in Finder and choose Move Contents to Trash."
