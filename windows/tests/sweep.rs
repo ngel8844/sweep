@@ -8,7 +8,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use sweep::{plan, protected::Protected, recycle, shell, verb};
+use sweep::{
+    plan,
+    protected::Protected,
+    recycle,
+    shell::{self, Item},
+    verb,
+};
 use tempfile::TempDir;
 use windows::{
     core::{Interface, PCWSTR},
@@ -120,7 +126,8 @@ fn older_than_leaves_recent_items_alone() {
 fn explorer_hands_over_a_selection_through_com() {
     let _apartment = shell::Apartment::enter().unwrap();
     let (first, second) = (folder_with_three_items(), folder_with_three_items());
-    let selection = shell::array(&[first.path().into(), second.path().into()]).unwrap();
+    let folders = [first.path(), second.path()].map(|folder| Item::at(folder).unwrap());
+    let selection = shell::array(&folders).unwrap();
 
     let server = Command::new(EXE).arg("-Embedding").spawn().unwrap();
     let command: IExecuteCommand =

@@ -1,10 +1,16 @@
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
+    process::Command,
     time::{Duration, SystemTime},
 };
 
-use sweep::{plan, protected::Protected, Error};
+use sweep::{
+    plan,
+    protected::Protected,
+    shell::{Apartment, Item},
+    Error,
+};
 use tempfile::TempDir;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -21,17 +27,23 @@ fn folder_with(names: &[&str]) -> TempDir {
     folder
 }
 
-fn names(items: &[PathBuf]) -> Vec<String> {
-    let mut names: Vec<String> = items
-        .iter()
-        .map(|item| item.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
+fn names(items: &[Item]) -> Vec<String> {
+    let name = |item: &Item| {
+        let path = item.path().unwrap();
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    let mut names: Vec<String> = items.iter().map(name).collect();
     names.sort();
     names
 }
 
 fn real(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap()
+}
+
+fn mark(path: &Path, attributes: &[&str]) {
+    let done = Command::new("attrib").args(attributes).arg(path).status();
+    assert!(done.unwrap().success());
 }
 
 fn backdate(path: &Path, moment: SystemTime) {
@@ -41,6 +53,7 @@ fn backdate(path: &Path, moment: SystemTime) {
 
 #[test]
 fn lists_everything_directly_inside() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&["a.txt", "b.txt"]);
     fs::create_dir_all(folder.path().join("nested/deep")).unwrap();
 
@@ -50,7 +63,20 @@ fn lists_everything_directly_inside() {
 }
 
 #[test]
+fn hidden_and_system_files_are_listed_too() {
+    let _apartment = Apartment::enter().unwrap();
+    let folder = folder_with(&["plain.txt", "hidden.txt", "system.txt"]);
+    mark(&folder.path().join("hidden.txt"), &["+h"]);
+    mark(&folder.path().join("system.txt"), &["+h", "+s"]);
+
+    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+
+    assert_eq!(names(&items), ["hidden.txt", "plain.txt", "system.txt"]);
+}
+
+#[test]
 fn an_empty_folder_has_nothing_to_move() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&[]);
 
     let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
@@ -60,6 +86,7 @@ fn an_empty_folder_has_nothing_to_move() {
 
 #[test]
 fn folder_settings_stay_behind() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&["Desktop.ini", "photo.jpg"]);
 
     let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
@@ -69,6 +96,7 @@ fn folder_settings_stay_behind() {
 
 #[test]
 fn placeholders_that_keep_a_folder_in_git_stay() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&[".gitkeep", ".keep", "build.log"]);
 
     let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
@@ -78,6 +106,7 @@ fn placeholders_that_keep_a_folder_in_git_stay() {
 
 #[test]
 fn with_a_cutoff_only_older_items_are_listed() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&["old.zip", "new.zip"]);
     let now = SystemTime::now();
     backdate(&folder.path().join("old.zip"), now - 30 * DAY);
@@ -90,6 +119,7 @@ fn with_a_cutoff_only_older_items_are_listed() {
 
 #[test]
 fn a_folder_inside_another_selected_folder_is_not_listed_twice() {
+    let _apartment = Apartment::enter().unwrap();
     let outer = folder_with(&["a.txt"]);
     let inner = outer.path().join("inner");
     fs::create_dir(&inner).unwrap();
@@ -103,6 +133,7 @@ fn a_folder_inside_another_selected_folder_is_not_listed_twice() {
 
 #[test]
 fn files_and_missing_paths_in_the_selection_are_ignored() {
+    let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&["a.txt"]);
     let selection = [folder.path().join("a.txt"), folder.path().join("gone")];
 
@@ -113,6 +144,7 @@ fn files_and_missing_paths_in_the_selection_are_ignored() {
 
 #[test]
 fn a_protected_folder_stops_the_whole_sweep() {
+    let _apartment = Apartment::enter().unwrap();
     let safe = folder_with(&["a.txt"]);
     let precious = folder_with(&["b.txt"]);
     let protected = Protected::new(vec![real(precious.path())], vec![]);

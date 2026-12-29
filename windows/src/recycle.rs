@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use windows::{
     core::HRESULT,
     Win32::{
@@ -9,7 +7,10 @@ use windows::{
     },
 };
 
-use crate::{shell, Result};
+use crate::{
+    shell::{self, Item},
+    Result,
+};
 
 const COPYENGINE_E_USER_CANCELLED: HRESULT = HRESULT(0x8027_0000_u32 as i32);
 
@@ -19,7 +20,7 @@ const COPYENGINE_E_USER_CANCELLED: HRESULT = HRESULT(0x8027_0000_u32 as i32);
 /// Explorer's own dialogs handle the awkward cases: files in use, items that
 /// need administrator rights, and anything too large for the bin, which is
 /// only deleted for good if the user agrees.
-pub fn recycle(items: &[PathBuf]) -> Result<()> {
+pub fn recycle(items: &[Item]) -> Result<()> {
     if items.is_empty() {
         return Ok(());
     }

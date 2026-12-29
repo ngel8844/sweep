@@ -1,8 +1,6 @@
 use std::mem::size_of;
 
-use std::path::PathBuf;
-
-use sweep::{setup, Result};
+use sweep::{setup, shell::Item, Result};
 use windows::{
     core::{w, HSTRING, PCWSTR},
     Win32::UI::{Controls::*, WindowsAndMessaging::*},
@@ -50,7 +48,7 @@ pub fn setup() -> Result<()> {
 }
 
 /// What `--dry-run` shows instead of sweeping.
-pub fn preview(items: &[PathBuf]) -> Result<()> {
+pub fn preview(items: &[Item]) -> Result<()> {
     const SHOWN: usize = 12;
 
     let headline = match items.len() {
@@ -61,8 +59,7 @@ pub fn preview(items: &[PathBuf]) -> Result<()> {
     let mut names: Vec<String> = items
         .iter()
         .take(SHOWN)
-        .filter_map(|item| item.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
+        .filter_map(|item| Some(item.path()?.file_name()?.to_string_lossy().into_owned()))
         .collect();
     if items.len() > SHOWN {
         names.push(format!("and {} more", items.len() - SHOWN));
