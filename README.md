@@ -197,8 +197,8 @@ macos/     Swift package: SweepCore (plan, duplicates, keep list, protect, trash
 
 |                     | Windows                | macOS                   |
 | ------------------- | ---------------------- | ----------------------- |
-| Download            | 305 KB                 | 195 KB                  |
-| Installed           | 305 KB                 | 575 KB                  |
+| Download            | 312 KB                 | 195 KB                  |
+| Installed           | 312 KB                 | 575 KB                  |
 | Between sweeps      | nothing running        | nothing running         |
 | An empty folder     | 55 ms                  | 10 ms                   |
 | 5,000 files         | 16 s                   | 90 s                    |
