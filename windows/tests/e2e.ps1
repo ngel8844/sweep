@@ -3,6 +3,10 @@
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Native -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+'@
 
 $build = Join-Path $PSScriptRoot '..\target\release\sweep.exe'
 $installed = Join-Path $env:LOCALAPPDATA 'Programs\Sweep\sweep.exe'
@@ -57,6 +61,22 @@ function Confirm-Dialog($process) {
     $keys.SendKeys('{ENTER}')
 }
 
+# Clicks inside the Explorer window showing a folder, as a person would before
+# pressing a key there. A window brought forward any other way can leave the
+# keyboard on its frame instead of its file list.
+function Select-Explorer([string]$folder) {
+    $window = (New-Object -ComObject Shell.Application).Windows() |
+        Where-Object { $_.Document.Folder.Self.Path -eq $folder } |
+        Select-Object -First 1
+    if (-not $window) { return $false }
+
+    [void]$keys.AppActivate((Split-Path $folder -Leaf))
+    [void][Native.Mouse]::SetCursorPos($window.Left + $window.Width * 0.6, $window.Top + $window.Height * 0.7)
+    [Native.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [Native.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    $true
+}
+
 Write-Host 'Installing from the dialog'
 $setup = Start-Process $build -PassThru
 Wait-Dialog $setup 'Add *Move contents to Recycle Bin* to the right-click menu?'
@@ -88,9 +108,9 @@ Assert (Test-Path $folder) 'the folder itself was removed'
 
 Write-Host 'Undoing it in File Explorer'
 Start-Process explorer.exe $folder
-# A new window can take a moment to accept keys, so press again until it lands.
+# A new window can take a moment to appear, so try again until it lands.
 Wait-Until {
-    if ($keys.AppActivate((Split-Path $folder -Leaf))) {
+    if (Select-Explorer $folder) {
         $keys.SendKeys('^z')
         Start-Sleep -Seconds 2
     }
