@@ -5,7 +5,7 @@ final class ProtectedTests: XCTestCase {
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     func testSystemFoldersAreProtected() {
-        for path in ["/", "/System", "/System/Library", "/Applications", "/Library", "/Users", "/usr"] {
+        for path in ["/", "/System", "/System/Library", "/Applications", "/Library", "/Users", "/Volumes", "/opt", "/usr"] {
             XCTAssertTrue(Protected.system.covers(URL(fileURLWithPath: path)), path)
         }
     }

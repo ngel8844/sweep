@@ -14,7 +14,7 @@ public struct Protected {
 
     public static let system: Protected = {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let roots = ["/Applications", "/Library", "/System", "/Users", "/bin", "/etc", "/sbin", "/usr", "/var"]
+        let roots = ["/Applications", "/Library", "/System", "/Users", "/Volumes", "/bin", "/etc", "/opt", "/sbin", "/usr", "/var"]
         return Protected(
             landmarks: roots.map { URL(fileURLWithPath: $0) } + [home, home.appendingPathComponent("Library")],
             sealed: [URL(fileURLWithPath: "/System")]
