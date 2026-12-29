@@ -22,6 +22,7 @@ contents() {
 
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 codesign --verify --strict "$app"
+codesign --display --verbose "$app" 2>&1 | grep -q "flags=.*runtime" || fail "hardened runtime is off"
 [ "$(lipo -archs "$sweep" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64" ] || fail "not a universal binary"
 [ -s "$app/Contents/Resources/AppIcon.icns" ] || fail "icon is missing"
 

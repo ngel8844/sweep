@@ -19,6 +19,7 @@ trap cleanup EXIT
 [ -f "$dmg" ] || curl -fsSL "$url" -o "$dmg"
 
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/volume" "$dmg"
+codesign --verify --strict "$work/volume/Sweep.app"
 rm -rf /Applications/Sweep.app
 ditto "$work/volume/Sweep.app" /Applications/Sweep.app
 

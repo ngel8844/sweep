@@ -6,12 +6,13 @@ cd "$(dirname "$0")/.."
 app=dist/Sweep.app
 iconset=dist/AppIcon.iconset
 
-swift build -c release --arch arm64 --arch x86_64
+swift build -c release --arch arm64 --arch x86_64 -Xswiftc -Osize
 
 rm -rf dist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$iconset" dist/dmg
 
 cp .build/apple/Products/Release/Sweep "$app/Contents/MacOS/"
+strip -STx "$app/Contents/MacOS/Sweep"
 cp Resources/Info.plist "$app/Contents/"
 
 for size in 16 32 128 256 512; do
@@ -21,11 +22,11 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 
-codesign --force --sign - "$app"
+codesign --force --sign - --options runtime --entitlements Resources/Sweep.entitlements "$app"
 
 cp -R "$app" dist/dmg/
 ln -s /Applications dist/dmg/Applications
-hdiutil create -quiet -volname Sweep -srcfolder dist/dmg -format UDZO dist/Sweep.dmg
+hdiutil create -quiet -volname Sweep -srcfolder dist/dmg -fs HFS+ -format ULMO dist/Sweep.dmg
 
 rm -r "$iconset" dist/dmg
 echo "Built $app and dist/Sweep.dmg"
