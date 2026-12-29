@@ -19,7 +19,8 @@ const COPYENGINE_E_USER_CANCELLED: HRESULT = HRESULT(0x8027_0000_u32 as i32);
 ///
 /// Explorer's own dialogs handle the awkward cases: files in use, items that
 /// need administrator rights, and anything too large for the bin, which is
-/// only deleted for good if the user agrees.
+/// only deleted for good if the user agrees. Exactly the items listed are
+/// moved, never the companion files Explorer sometimes pairs with them.
 pub fn recycle(items: &[Item]) -> Result<()> {
     if items.is_empty() {
         return Ok(());
@@ -27,6 +28,7 @@ pub fn recycle(items: &[Item]) -> Result<()> {
     let flags = FOF_ALLOWUNDO
         | FOF_NOCONFIRMATION
         | FOF_WANTNUKEWARNING
+        | FOF_NO_CONNECTED_ELEMENTS
         | FOFX_ADDUNDORECORD
         | FOFX_RECYCLEONDELETE
         | FOFX_SHOWELEVATIONPROMPT;
