@@ -1,10 +1,16 @@
-use std::mem::size_of;
+use std::ptr;
 
 use sweep::{setup, shell::Item, Result};
 use windows::{
     core::{w, HSTRING, PCWSTR},
-    Win32::UI::{Controls::*, WindowsAndMessaging::*},
+    Win32::{
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{Controls::*, WindowsAndMessaging::*},
+    },
 };
+
+/// The app icon, by its id in this exe's resources.
+const ICON: PCWSTR = PCWSTR(ptr::without_provenance(1));
 
 const INSTALL: i32 = 100;
 const REMOVE: i32 = 101;
@@ -92,6 +98,8 @@ fn ask(headline: &str, detail: &str, buttons: &[TASKDIALOG_BUTTON]) -> windows::
     let (headline, detail) = (HSTRING::from(headline), HSTRING::from(detail));
     let config = TASKDIALOGCONFIG {
         cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+        hInstance: unsafe { GetModuleHandleW(None)? }.into(),
+        Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: ICON },
         dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
         dwCommonButtons: if buttons.is_empty() {
             TDCBF_OK_BUTTON
