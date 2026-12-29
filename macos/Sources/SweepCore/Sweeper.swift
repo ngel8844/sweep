@@ -30,6 +30,10 @@ public struct Sweeper {
     /// settings for it, and the placeholders that keep an empty folder in git.
     private static let stays: Set<String> = [".DS_Store", ".localized", "Icon\r", ".gitkeep", ".keep"]
 
+    /// Read along with the directory listing, so that checking these later
+    /// costs nothing per item.
+    private static let details: [URLResourceKey] = [.isSymbolicLinkKey, .contentModificationDateKey]
+
     private let protected: Protected
     private let trashes: [Trash]
     private let files = FileManager.default
@@ -60,9 +64,10 @@ public struct Sweeper {
                 throw Failure.protected(folder)
             }
             return try files
-                .contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
-                .filter { !Self.stays.contains($0.lastPathComponent) }
-                .filter { item in cutoff.map { item.lastModified < $0 } ?? true }
+                .contentsOfDirectory(at: folder, includingPropertiesForKeys: Self.details)
+                .filter { item in
+                    !Self.stays.contains(item.lastPathComponent) && cutoff.map { item.lastModified < $0 } ?? true
+                }
         }
     }
 
@@ -94,7 +99,8 @@ public struct Sweeper {
 
     /// Unlike `fileExists`, this counts a dangling symlink as present.
     private func isPresent(_ item: URL) -> Bool {
-        (try? files.attributesOfItem(atPath: item.path)) != nil
+        var entry = stat()
+        return item.withUnsafeFileSystemRepresentation { lstat($0, &entry) } == 0
     }
 }
 
