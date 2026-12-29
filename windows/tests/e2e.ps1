@@ -88,10 +88,14 @@ Assert (Test-Path $folder) 'the folder itself was removed'
 
 Write-Host 'Undoing it in File Explorer'
 Start-Process explorer.exe $folder
-Wait-Until { $keys.AppActivate((Split-Path $folder -Leaf)) } 'no Explorer window opened on the folder'
-Start-Sleep -Seconds 2
-$keys.SendKeys('^z')
-Wait-Until { (Get-Count $folder) -eq 3 } 'Ctrl+Z in Explorer did not bring the items back'
+# A new window can take a moment to accept keys, so press again until it lands.
+Wait-Until {
+    if ($keys.AppActivate((Split-Path $folder -Leaf))) {
+        $keys.SendKeys('^z')
+        Start-Sleep -Seconds 2
+    }
+    (Get-Count $folder) -eq 3
+} 'Ctrl+Z in Explorer did not bring the items back'
 
 Write-Host 'Uninstalling'
 cmd /c "reg delete `"HKLM\$class`" /f >nul 2>&1"
