@@ -15,13 +15,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
+<p align="center">
+  <img src="docs/windows-menu.png" width="680" alt="Two folders selected in File Explorer, with Move contents to Recycle Bin highlighted in the right-click menu">
+</p>
+
+<p align="center">
+  <img src="docs/macos-menu.png" width="680" alt="Two folders selected in Finder, with Move Contents to Trash highlighted in the right-click menu">
+</p>
+
 Clearing out a folder usually means opening it, selecting everything, deleting,
 and going back. Sweep makes that one click, on one folder or twenty at once.
 
 |           | Windows                          | macOS                                       |
 | --------- | -------------------------------- | ------------------------------------------- |
 | Menu item | **Move contents to Recycle Bin** | **Move Contents to Trash**                  |
-| Where     | Right-click a folder             | Right-click a folder ▸ Services             |
+| Where     | Right-click a folder             | Right-click a folder                        |
 | Undo      | Ctrl+Z in File Explorer          | ⌘Z in Finder                                |
 | Runs on   | Windows 10 and 11, x64 and ARM   | macOS 11 and later, Apple silicon and Intel |
 
@@ -32,6 +40,11 @@ and going back. Sweep makes that one click, on one folder or twenty at once.
 1. Download `Sweep-x64.exe` from the [latest release](https://github.com/ngel8844/sweep/releases/latest)
    (`Sweep-arm64.exe` for ARM devices).
 2. Open it and choose **Install**.
+
+<p align="center">
+  <img src="docs/windows-install.png" width="330" alt="The installer asks one question: add Move contents to Recycle Bin to the right-click menu?">
+  <img src="docs/windows-ready.png" width="330" alt="Sweep is ready">
+</p>
 
 That is the whole installer. It needs no administrator rights and leaves
 nothing running in the background. To remove it, use **Settings ▸ Apps**, or
@@ -45,6 +58,10 @@ curl -fsSL https://raw.githubusercontent.com/ngel8844/sweep/main/install.sh | sh
 
 Or download `Sweep.dmg` from the [latest release](https://github.com/ngel8844/sweep/releases/latest),
 drag Sweep to Applications, and open it once.
+
+<p align="center">
+  <img src="docs/macos-ready.png" width="392" alt="Sweep is ready">
+</p>
 
 The first time you use it, macOS asks whether Sweep may control Finder. Say
 yes: Sweep asks Finder to do the move, which is what makes ⌘Z work.
@@ -101,18 +118,23 @@ On Windows the program is `%LOCALAPPDATA%\Programs\Sweep\sweep.exe`, and a dry
 run shows its list in a small window. On macOS it is
 `/Applications/Sweep.app/Contents/MacOS/Sweep`, and a dry run prints the list.
 
+<p align="center">
+  <img src="docs/windows-preview.png" width="330" alt="A dry run on Windows lists the five items it would move">
+</p>
+
 ## How it works
 
 Sweep is two small native programs that behave the same way. Neither keeps
 anything running: each starts when you pick the menu item and exits when the
 sweep is done.
 
-**Windows** is a single Rust executable with no runtime dependencies. The menu
+**Windows** is a single Rust executable that needs nothing installed. The menu
 entry is a per-user registry verb that points at a COM class served by the exe
 itself, so Explorer hands over the whole selection in one call and no code is
-loaded into Explorer. The move is one `IFileOperation`, the same engine
-Explorer uses, which is where the progress window, the prompts and the undo
-record come from. Running the exe with no arguments is the installer.
+loaded into Explorer. Sweep lists each folder through the shell and hands the
+same item ids to one `IFileOperation`, the engine Explorer uses, which is
+where the progress window, the prompts and the undo record come from. Running
+the exe with no arguments is the installer.
 
 **macOS** is a universal Swift app that registers a Finder service. It sends
 Finder a single Apple event to move the items, so the move lands on Finder's
@@ -125,6 +147,43 @@ but ⌘Z won't apply.
 windows/   Rust crate: plan, protect, recycle, COM verb, setup
 macos/     Swift package: SweepCore (plan, protect, trash) and the Sweep app
 ```
+
+## Footprint
+
+|                     | Windows                | macOS                   |
+| ------------------- | ---------------------- | ----------------------- |
+| Download            | 220 KB                 | 135 KB                  |
+| Installed           | 220 KB                 | 400 KB                  |
+| Between sweeps      | nothing running        | nothing running         |
+| An empty folder     | 55 ms                  | 10 ms                   |
+| 5,000 files         | 16 s                   | 90 s                    |
+
+Timed on GitHub's CI machines. Nearly all of that time belongs to the system.
+On Windows, Sweep lists 5,000 items in about 40 ms, and the rest is the shell
+moving them and writing the undo record. On macOS, Sweep uses under half a
+second of processor time and Finder sets the pace.
+
+Memory follows the same split. Sweep holds a kilobyte or two per item. The
+system's own bookkeeping for a 5,000 item move brings the process to about
+100 MB on Windows and 50 MB on macOS, and all of it is gone when the sweep
+ends.
+
+## Safety
+
+- **Only what was listed moves.** Windows can pair a saved web page with its
+  `_files` folder and move both together. Sweep turns that off, so
+  `--older-than` never takes something newer along for the ride.
+- **System libraries only.** The Windows exe uses the C runtime that ships
+  with Windows and loads its DLLs from the system folder alone, so a file
+  planted next to a download is never picked up.
+- **One permission.** The macOS app runs under the hardened runtime and asks
+  for a single entitlement: sending events to Finder.
+- **Builds you can check.** Release files are built by GitHub Actions from the
+  tagged commit and carry a signed record of that:
+
+  ```sh
+  gh attestation verify Sweep-x64.exe --repo ngel8844/sweep
+  ```
 
 ## Build and test
 
@@ -155,6 +214,8 @@ and uninstalls. On macOS it sweeps through Finder and uses Finder's own Undo.
   The short top-level menu only accepts apps shipped as signed packages.
 - Undo belongs to Explorer and Finder. It lasts until you sign out, like the
   undo for any other delete. After that, the items are still in the bin.
+- On macOS the item sits near the bottom of the right-click menu. Once several
+  apps have added items of their own, macOS gathers them under **Services**.
 - On macOS, symlinks swept from a folder come back with Put Back rather than ⌘Z.
 
 ## License
