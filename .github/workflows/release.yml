@@ -4,8 +4,12 @@ on:
   push:
     tags: ["v*"]
 
+# Each download is attested, so anyone can check it was built here from the
+# tagged commit: gh attestation verify <file> --repo ngel8844/sweep
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -14,7 +18,7 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Create the release
         run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes
 
@@ -33,12 +37,15 @@ jobs:
         shell: bash
         working-directory: windows
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           rustup target add ${{ matrix.target }}
           cargo build --locked --release --target ${{ matrix.target }}
           cp target/${{ matrix.target }}/release/sweep.exe ${{ matrix.name }}
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: windows/${{ matrix.name }}
       - name: Upload
         run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.name }}
 
@@ -49,9 +56,12 @@ jobs:
       run:
         working-directory: macos
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build
         run: scripts/bundle.sh
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: macos/dist/Sweep.dmg
       - name: Upload
         run: gh release upload "$GITHUB_REF_NAME" dist/Sweep.dmg
 
@@ -59,6 +69,6 @@ jobs:
     needs: [windows, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Publish the release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

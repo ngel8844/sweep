@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -18,7 +21,7 @@ jobs:
       run:
         working-directory: windows
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Format
         run: cargo fmt --check
       - name: Lint
@@ -43,7 +46,7 @@ jobs:
       run:
         working-directory: macos
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Test
         run: swift test
       - name: Build the app
