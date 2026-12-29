@@ -11,14 +11,42 @@ use std::{
 
 use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
 
-use crate::{registry, shell, verb, Result};
+use crate::{registry, shell, verb::Verb, Result};
 
-pub const MENU_TEXT: &str = "Move contents to Recycle Bin";
+/// A line in the right-click menu.
+struct Entry {
+    verb: Verb,
+    text: &'static str,
+    /// One key for each kind of thing the entry shows up on: folders, the
+    /// empty space inside an open folder, and for duplicates, files.
+    keys: &'static [&'static str],
+    /// What the exe is started with when the entry is chosen.
+    arguments: &'static str,
+}
 
-const MENU_KEYS: [&str; 2] = [
-    r"Software\Classes\Directory\shell\Sweep",
-    r"Software\Classes\Directory\Background\shell\Sweep",
+const ENTRIES: [Entry; 2] = [
+    Entry {
+        verb: Verb::Contents,
+        text: "Move contents to Recycle Bin",
+        keys: &[
+            r"Software\Classes\Directory\shell\Sweep",
+            r"Software\Classes\Directory\Background\shell\Sweep",
+        ],
+        arguments: "",
+    },
+    Entry {
+        verb: Verb::Duplicates,
+        text: "Move duplicates to Recycle Bin",
+        keys: &[
+            r"Software\Classes\Directory\shell\SweepDuplicates",
+            r"Software\Classes\Directory\Background\shell\SweepDuplicates",
+            r"Software\Classes\*\shell\SweepDuplicates",
+        ],
+        arguments: " --duplicates",
+    },
 ];
+
+const CLASSES: &str = r"Software\Classes\CLSID";
 const APP_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Sweep";
 
 pub fn installed() -> bool {
@@ -27,19 +55,21 @@ pub fn installed() -> bool {
 
 pub fn install() -> Result<()> {
     let exe = place()?;
-    let class = class();
 
-    for key in MENU_KEYS {
-        registry::set(key, "", MENU_TEXT)?;
-        registry::set(key, "Icon", "imageres.dll,-54")?;
-        registry::set(key, "MultiSelectModel", "Player")?;
-        registry::set(&format!(r"{key}\command"), "DelegateExecute", &class)?;
+    for entry in ENTRIES {
+        let class = class(entry.verb);
+        for key in entry.keys {
+            registry::set(key, "", entry.text)?;
+            registry::set(key, "Icon", "imageres.dll,-54")?;
+            registry::set(key, "MultiSelectModel", "Player")?;
+            registry::set(&format!(r"{key}\command"), "DelegateExecute", &class)?;
+        }
+        registry::set(
+            &format!(r"{CLASSES}\{class}\LocalServer32"),
+            "",
+            quoted(&exe, entry.arguments),
+        )?;
     }
-    registry::set(
-        &format!(r"Software\Classes\CLSID\{class}\LocalServer32"),
-        "",
-        quoted(&exe, ""),
-    )?;
 
     registry::set(APP_KEY, "DisplayName", "Sweep")?;
     registry::set(APP_KEY, "DisplayVersion", env!("CARGO_PKG_VERSION"))?;
@@ -54,10 +84,12 @@ pub fn install() -> Result<()> {
 }
 
 pub fn uninstall() -> Result<()> {
-    for key in MENU_KEYS {
-        registry::remove(key)?;
+    for entry in ENTRIES {
+        for key in entry.keys {
+            registry::remove(key)?;
+        }
+        registry::remove(&format!(r"{CLASSES}\{}", class(entry.verb)))?;
     }
-    registry::remove(&format!(r"Software\Classes\CLSID\{}", class()))?;
     registry::remove(APP_KEY)?;
     shell::refresh_menus();
 
@@ -75,8 +107,9 @@ fn home() -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("Couldn’t find your AppData folder."))
 }
 
-fn class() -> String {
-    format!("{{{:?}}}", verb::CLSID)
+/// The COM class behind an entry, the way the registry spells it.
+fn class(verb: Verb) -> String {
+    format!("{{{:?}}}", verb.class())
 }
 
 fn quoted(exe: &Path, arguments: &str) -> OsString {

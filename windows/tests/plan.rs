@@ -6,7 +6,7 @@ use std::{
 };
 
 use sweep::{
-    plan,
+    plan::{self, Filter},
     protected::Protected,
     shell::{Apartment, Item},
     Error,
@@ -17,6 +17,15 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn nothing_protected() -> Protected {
     Protected::new(vec![], vec![])
+}
+
+/// What a plain sweep of `selection` would move when nothing is protected.
+fn everything_in(selection: &[PathBuf]) -> Vec<Item> {
+    filtered(selection, &Filter::default())
+}
+
+fn filtered(selection: &[PathBuf], filter: &Filter) -> Vec<Item> {
+    plan::contents(selection, &nothing_protected(), filter).unwrap()
 }
 
 fn folder_with(names: &[&str]) -> TempDir {
@@ -57,7 +66,7 @@ fn lists_everything_directly_inside() {
     let folder = folder_with(&["a.txt", "b.txt"]);
     fs::create_dir_all(folder.path().join("nested/deep")).unwrap();
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+    let items = everything_in(&[folder.path().into()]);
 
     assert_eq!(names(&items), ["a.txt", "b.txt", "nested"]);
 }
@@ -69,7 +78,7 @@ fn hidden_and_system_files_are_listed_too() {
     mark(&folder.path().join("hidden.txt"), &["+h"]);
     mark(&folder.path().join("system.txt"), &["+h", "+s"]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+    let items = everything_in(&[folder.path().into()]);
 
     assert_eq!(names(&items), ["hidden.txt", "plain.txt", "system.txt"]);
 }
@@ -79,7 +88,7 @@ fn an_empty_folder_has_nothing_to_move() {
     let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&[]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+    let items = everything_in(&[folder.path().into()]);
 
     assert!(items.is_empty());
 }
@@ -89,7 +98,7 @@ fn folder_settings_stay_behind() {
     let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&["Desktop.ini", "photo.jpg"]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+    let items = everything_in(&[folder.path().into()]);
 
     assert_eq!(names(&items), ["photo.jpg"]);
 }
@@ -99,7 +108,7 @@ fn placeholders_that_keep_a_folder_in_git_stay() {
     let _apartment = Apartment::enter().unwrap();
     let folder = folder_with(&[".gitkeep", ".keep", "build.log"]);
 
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), None).unwrap();
+    let items = everything_in(&[folder.path().into()]);
 
     assert_eq!(names(&items), ["build.log"]);
 }
@@ -111,10 +120,80 @@ fn with_a_cutoff_only_older_items_are_listed() {
     let now = SystemTime::now();
     backdate(&folder.path().join("old.zip"), now - 30 * DAY);
 
-    let last_week = Some(now - 7 * DAY);
-    let items = plan::contents(&[folder.path().into()], &nothing_protected(), last_week).unwrap();
+    let older_than_a_week = Filter {
+        before: Some(now - 7 * DAY),
+        ..Filter::default()
+    };
+    let items = filtered(&[folder.path().into()], &older_than_a_week);
 
     assert_eq!(names(&items), ["old.zip"]);
+}
+
+#[test]
+fn the_newest_items_can_be_left_behind() {
+    let _apartment = Apartment::enter().unwrap();
+    let folder = folder_with(&["mon.bak", "tue.bak", "wed.bak", "thu.bak"]);
+    let now = SystemTime::now();
+    for (age, name) in ["thu.bak", "wed.bak", "tue.bak", "mon.bak"]
+        .iter()
+        .enumerate()
+    {
+        backdate(&folder.path().join(name), now - (age as u32 + 1) * DAY);
+    }
+
+    let all_but_two = Filter {
+        keep_newest: 2,
+        ..Filter::default()
+    };
+    let items = filtered(&[folder.path().into()], &all_but_two);
+
+    assert_eq!(names(&items), ["mon.bak", "tue.bak"]);
+}
+
+#[test]
+fn keeping_the_newest_and_a_cutoff_work_together() {
+    let _apartment = Apartment::enter().unwrap();
+    let folder = folder_with(&["ancient.bak", "old.bak", "new.bak"]);
+    let now = SystemTime::now();
+    backdate(&folder.path().join("ancient.bak"), now - 60 * DAY);
+    backdate(&folder.path().join("old.bak"), now - 30 * DAY);
+
+    let filter = Filter {
+        before: Some(now - 7 * DAY),
+        keep_newest: 2,
+    };
+    let items = filtered(&[folder.path().into()], &filter);
+
+    assert_eq!(names(&items), ["ancient.bak"]);
+}
+
+#[test]
+fn a_keep_list_holds_on_to_what_it_names() {
+    let _apartment = Apartment::enter().unwrap();
+    let folder = folder_with(&["notes.txt", "scan.PDF", "setup.exe", "old.zip"]);
+    fs::create_dir(folder.path().join("taxes")).unwrap();
+    let list = "# always here\nnotes.txt\n\n  *.pdf  \ntaxes/\n";
+    fs::write(folder.path().join(".sweepkeep"), list).unwrap();
+
+    let items = everything_in(&[folder.path().into()]);
+
+    assert_eq!(names(&items), ["old.zip", "setup.exe"]);
+}
+
+#[test]
+fn kept_items_do_not_count_as_the_newest() {
+    let _apartment = Apartment::enter().unwrap();
+    let folder = folder_with(&["pinned.txt", "old.log", "new.log"]);
+    backdate(&folder.path().join("old.log"), SystemTime::now() - DAY);
+    fs::write(folder.path().join(".sweepkeep"), "pinned.txt").unwrap();
+
+    let all_but_one = Filter {
+        keep_newest: 1,
+        ..Filter::default()
+    };
+    let items = filtered(&[folder.path().into()], &all_but_one);
+
+    assert_eq!(names(&items), ["old.log"]);
 }
 
 #[test]
@@ -126,7 +205,7 @@ fn a_folder_inside_another_selected_folder_is_not_listed_twice() {
     fs::write(inner.join("b.txt"), "x").unwrap();
 
     let selection = [inner, outer.path().into(), outer.path().into()];
-    let items = plan::contents(&selection, &nothing_protected(), None).unwrap();
+    let items = everything_in(&selection);
 
     assert_eq!(names(&items), ["a.txt", "inner"]);
 }
@@ -137,7 +216,7 @@ fn files_and_missing_paths_in_the_selection_are_ignored() {
     let folder = folder_with(&["a.txt"]);
     let selection = [folder.path().join("a.txt"), folder.path().join("gone")];
 
-    let items = plan::contents(&selection, &nothing_protected(), None).unwrap();
+    let items = everything_in(&selection);
 
     assert!(items.is_empty());
 }
@@ -150,7 +229,7 @@ fn a_protected_folder_stops_the_whole_sweep() {
     let protected = Protected::new(vec![real(precious.path())], vec![]);
 
     let selection = [safe.path().into(), precious.path().into()];
-    let outcome = plan::contents(&selection, &protected, None);
+    let outcome = plan::contents(&selection, &protected, &Filter::default());
 
     assert!(matches!(outcome, Err(Error::Protected(_))));
 }

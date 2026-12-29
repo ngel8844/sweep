@@ -9,11 +9,11 @@ use std::{
 };
 
 use sweep::{
-    plan,
+    plan::{self, Filter},
     protected::Protected,
     recycle,
     shell::{self, Item},
-    verb,
+    verb::Verb,
 };
 use tempfile::TempDir;
 use windows::{
@@ -71,7 +71,8 @@ fn contents_go_to_the_recycle_bin_and_the_folder_stays() {
     let folder = folder_with_three_items();
     let before = items_in_recycle_bin();
 
-    let items = plan::contents(&[folder.path().into()], &Protected::system(), None).unwrap();
+    let selection = [folder.path().into()];
+    let items = plan::contents(&selection, &Protected::system(), &Filter::default()).unwrap();
     recycle::recycle(&items).unwrap();
 
     assert!(is_empty(folder.path()));
@@ -123,6 +124,51 @@ fn older_than_leaves_recent_items_alone() {
 }
 
 #[test]
+fn the_exe_moves_extra_copies_and_leaves_one() {
+    let folder = TempDir::new().unwrap();
+    for name in ["a.txt", "b.txt", "nested/c.txt"] {
+        let copy = folder.path().join(name);
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::write(copy, "the same words").unwrap();
+    }
+    fs::write(folder.path().join("d.txt"), "other words").unwrap();
+
+    finish(
+        Command::new(EXE)
+            .arg("--duplicates")
+            .arg(folder.path())
+            .spawn()
+            .unwrap(),
+    );
+
+    let left = |name: &str| folder.path().join(name).exists();
+    assert!(left("a.txt") && left("d.txt") && left("nested"));
+    assert!(!left("b.txt") && !left("nested/c.txt"));
+}
+
+#[test]
+fn the_newest_items_stay_when_asked() {
+    let folder = folder_with_three_items();
+    let old = folder.path().join("a.txt");
+    let last_month = SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60);
+    let file = File::options().write(true).open(&old).unwrap();
+    file.set_modified(last_month).unwrap();
+    drop(file);
+
+    finish(
+        Command::new(EXE)
+            .args(["--keep-newest", "2"])
+            .arg(folder.path())
+            .spawn()
+            .unwrap(),
+    );
+
+    assert!(!old.exists());
+    assert!(folder.path().join("b.txt").exists());
+    assert!(folder.path().join("nested").exists());
+}
+
+#[test]
 fn explorer_hands_over_a_selection_through_com() {
     let _apartment = shell::Apartment::enter().unwrap();
     let (first, second) = (folder_with_three_items(), folder_with_three_items());
@@ -131,7 +177,7 @@ fn explorer_hands_over_a_selection_through_com() {
 
     let server = Command::new(EXE).arg("-Embedding").spawn().unwrap();
     let command: IExecuteCommand =
-        retry(|| unsafe { CoCreateInstance(&verb::CLSID, None, CLSCTX_LOCAL_SERVER) });
+        retry(|| unsafe { CoCreateInstance(&Verb::Contents.class(), None, CLSCTX_LOCAL_SERVER) });
     unsafe {
         command
             .cast::<IObjectWithSelection>()

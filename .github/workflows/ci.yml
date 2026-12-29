@@ -30,7 +30,7 @@ jobs:
         run: cargo test --locked
       - name: Build
         run: cargo build --locked --release
-      - name: Install, preview, sweep from the right-click menu, undo, uninstall
+      - name: Install, sweep from the right-click menu, undo, move duplicates, uninstall
         timeout-minutes: 5
         shell: powershell
         run: tests/e2e.ps1

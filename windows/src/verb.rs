@@ -1,8 +1,8 @@
-//! The right-click verb, served to Explorer from this exe.
+//! The right-click entries, served to Explorer from this exe.
 //!
 //! Explorer starts the exe through COM and hands over the whole selection in
 //! one call. Nothing is loaded into Explorer itself, and any number of
-//! selected folders becomes a single sweep.
+//! selected items becomes a single sweep.
 
 use std::{cell::RefCell, ffi::c_void, path::PathBuf, rc::Rc};
 
@@ -28,20 +28,41 @@ use windows::{
 
 use crate::shell;
 
-pub const CLSID: GUID = GUID::from_u128(0x0292EE93_9756_4A1D_A332_C58B53E6B39A);
+/// What Sweep adds to the right-click menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    /// Empty the selected folders.
+    Contents,
+    /// Take the extra copies of identical files out of the selection.
+    Duplicates,
+}
+
+impl Verb {
+    /// The COM class Explorer starts when this entry is chosen.
+    pub const fn class(self) -> GUID {
+        GUID::from_u128(match self {
+            Self::Contents => 0x0292EE93_9756_4A1D_A332_C58B53E6B39A,
+            Self::Duplicates => 0xF98D4415_1C6D_455E_B0AF_672B51E28356,
+        })
+    }
+}
 
 /// How long to wait for Explorer before giving up and exiting.
 const PATIENCE_MS: u32 = 30_000;
 
 type Selection = Rc<RefCell<Vec<PathBuf>>>;
 
-/// Waits for Explorer to invoke the verb and returns the folders it chose.
-pub fn serve() -> Result<Vec<PathBuf>> {
+/// Waits for Explorer to invoke `verb` and returns what was selected.
+pub fn serve(verb: Verb) -> Result<Vec<PathBuf>> {
     let chosen = Selection::default();
     let factory: IClassFactory = Factory(chosen.clone()).into();
     unsafe {
-        let registration =
-            CoRegisterClassObject(&CLSID, &factory, CLSCTX_LOCAL_SERVER, REGCLS_SINGLEUSE)?;
+        let registration = CoRegisterClassObject(
+            &verb.class(),
+            &factory,
+            CLSCTX_LOCAL_SERVER,
+            REGCLS_SINGLEUSE,
+        )?;
         let timer = SetTimer(HWND::default(), 0, PATIENCE_MS, None);
 
         let mut message = MSG::default();
@@ -70,12 +91,12 @@ impl IClassFactory_Impl for Factory_Impl {
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
-        let verb: IExecuteCommand = Verb {
+        let command: IExecuteCommand = Command {
             pending: RefCell::default(),
             chosen: self.0.clone(),
         }
         .into();
-        unsafe { verb.query(iid, object).ok() }
+        unsafe { command.query(iid, object).ok() }
     }
 
     fn LockServer(&self, _lock: BOOL) -> Result<()> {
@@ -84,12 +105,12 @@ impl IClassFactory_Impl for Factory_Impl {
 }
 
 #[implement(IExecuteCommand, IObjectWithSelection)]
-struct Verb {
+struct Command {
     pending: RefCell<Vec<PathBuf>>,
     chosen: Selection,
 }
 
-impl IObjectWithSelection_Impl for Verb_Impl {
+impl IObjectWithSelection_Impl for Command_Impl {
     fn SetSelection(&self, items: Option<&IShellItemArray>) -> Result<()> {
         *self.pending.borrow_mut() = items.map(shell::paths).transpose()?.unwrap_or_default();
         Ok(())
@@ -100,7 +121,7 @@ impl IObjectWithSelection_Impl for Verb_Impl {
     }
 }
 
-impl IExecuteCommand_Impl for Verb_Impl {
+impl IExecuteCommand_Impl for Command_Impl {
     /// Returns to Explorer straight away; the sweep runs once the message
     /// loop in `serve` has unwound.
     fn Execute(&self) -> Result<()> {
